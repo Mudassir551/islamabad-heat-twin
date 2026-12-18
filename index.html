@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-7 Heat Twin</title>
+<link rel="stylesheet" href="vendor/maplibre-gl-4.7.1.css">
+<link rel="stylesheet" href="css/map.css?v=6">
+</head>
+<body>
+<div id="map" aria-label="Map of Sector F-7 with heat-stress layer"></div>
+
+<!-- Left: control panel -->
+<aside id="panel" class="glass panel" aria-label="Scenario controls">
+  <header class="ph">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>F-7 Heat Twin</h1>
+        <p id="subtitle">Islamabad · heatwave day 16 June 2024</p>
+      </div>
+    </div>
+    <button id="collapse" class="ghost-btn" aria-label="Hide panel" title="Hide panel">‹</button>
+  </header>
+
+  <section class="sec">
+    <div class="sec-title">Weather</div>
+    <div class="seg" role="radiogroup" aria-label="Weather source">
+      <label><input type="radio" name="src" value="hw" checked><span><b>Heatwave day</b><small>16 Jun 2024 · ERA5</small></span></label>
+      <label><input type="radio" name="src" value="live"><span><b>Live Islamabad</b><small>sensors + 48 h forecast</small></span></label>
+    </div>
+    <div id="live-status" class="note live-status"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-title">Physics engine</div>
+    <div class="seg" role="radiogroup" aria-label="Physics engine">
+      <label><input type="radio" name="engine" value="live" checked><span><b>Live twin</b><small>instant what-ifs</small></span></label>
+      <label><input type="radio" name="engine" value="solweig"><span><b>SOLWEIG-GPU</b><small>reference run</small></span></label>
+    </div>
+    <p id="engine-note" class="note"></p>
+  </section>
+
+  <section class="sec" id="scenario">
+    <div class="sec-title">Scenario <button id="reset" class="link-btn">Reset</button></div>
+    <div class="ctl"><div class="ctl-row"><label for="dta">Heatwave intensity</label><output id="dta-out">+0.0 °C</output></div>
+      <input id="dta" type="range" min="0" max="5" step="0.5" value="0"></div>
+    <div class="ctl"><div class="ctl-row"><label for="drh">Humidity change</label><output id="drh-out">+0 %</output></div>
+      <input id="drh" type="range" min="-15" max="30" step="5" value="0"></div>
+    <div class="ctl"><div class="ctl-row"><label for="dwind">Wind change</label><output id="dwind-out">+0.0 m/s</output></div>
+      <input id="dwind" type="range" min="-3" max="5" step="0.5" value="0"></div>
+    <div class="ctl"><div class="ctl-row"><label for="alb">Pavement albedo <span class="hint" title="Share of sunlight reflected by roads and paving. 0.15 = dark asphalt, 0.40+ = cool pavement.">?</span></label><output id="alb-out">0.15</output></div>
+      <input id="alb" type="range" min="0.05" max="0.6" step="0.05" value="0.15"></div>
+    <label class="switch"><input id="trees" type="checkbox" checked><span class="track"></span>Keep existing trees</label>
+  </section>
+
+  <section class="sec">
+    <div class="sec-title">Outdoor result <span id="timing" class="muted"></span></div>
+    <div class="kpis">
+      <div class="kpi"><span>UTCI</span><b id="k-utci">–</b><em id="k-dutci"></em></div>
+      <div class="kpi"><span>Tmrt</span><b id="k-tmrt">–</b><em id="k-dtmrt"></em></div>
+      <div class="kpi"><span>Ground</span><b id="k-ts">–</b><em id="k-dts"></em></div>
+    </div>
+    <div id="classbar" class="classbar"></div>
+    <ul id="classlist" class="classlist"></ul>
+  </section>
+
+  <details class="sec about">
+    <summary>About the model and checks</summary>
+    <p><b>Live twin:</b> shadows and sky view factors from the 3D city (buildings, terrain, 15k trees) are precomputed; the radiation budget, ground energy balance, mean radiant temperature and UTCI are solved in your browser on every change.</p>
+    <p><b>Wind:</b> hourly 10 m wind from ERA5-Land (0.1°). Each street gets a share of it from an upwind shelter index (Winstral et al. 2002) computed on the 3D city for the hour's wind direction: f = max(0.25, 1/(1 + 2.5·tan Sx)), × 0.8 under tree crowns. This is a geometric estimate, not a CFD flow simulation.</p>
+    <p><b>Live Islamabad:</b> hourly forecast from Open-Meteo (temperature, dew point, wind, direct and diffuse sunshine, cloud), corrected towards the latest readings of quality-checked sensors: Sensor.Community citizen sensors across Islamabad and Rawalpindi and the METAR reports of Islamabad International (OPIS) and Nur Khan (OPRN) airports. The correction fades with a 4-hour time scale. Sky longwave radiation is estimated from temperature, humidity and cloud (Brutsaert, fitted to ERA5 at Islamabad: RMSE 16 W/m²). Shadows are cast in your browser for the real sun position of every hour. Sensor dots show each sensor's air temperature and, on hover, its quality checks and the estimated UTCI in sun and shade.</p>
+    <p><b>SOLWEIG-GPU</b> (SOLWEIG 2022a) is the community reference model; it was run once for the real weather of the day and is shown as stored maps.</p>
+    <p id="verify"></p>
+    <p class="muted">Data: GEM-15 (Google) · Google Open Buildings v3 · Meta/WRI 1 m canopy height · ESA WorldCover · ERA5 and ERA5-Land (Copernicus). Basemaps: Esri World Imagery, © OpenStreetMap contributors via OpenFreeMap, CARTO. <a href="classic.html">Classic 3D view</a></p>
+  </details>
+</aside>
+<button id="expand" class="glass fab" aria-label="Show panel" title="Show panel" hidden>☰</button>
+
+<!-- Right: map controls -->
+<div class="glass toolbar" role="toolbar" aria-label="Map options">
+  <div class="tb-group">
+    <div class="tb-title">Basemap</div>
+    <div class="chips" id="basemaps">
+      <button data-base="satellite" class="chip active">Satellite</button>
+      <button data-base="streets" class="chip">Streets</button>
+      <button data-base="dark" class="chip">Dark</button>
+    </div>
+  </div>
+  <div class="tb-group">
+    <div class="tb-title">Show</div>
+    <select id="colorby">
+      <option value="utci">Heat stress, UTCI (°C)</option>
+      <option value="cat">Heat-stress category</option>
+      <option value="tmrt">Mean radiant temperature (°C)</option>
+      <option value="ts">Ground surface temperature (°C)</option>
+      <option value="wind">Street-level wind (m/s)</option>
+      <option value="delta">Change vs. today's baseline (°C)</option>
+      <option value="diff">Live twin − SOLWEIG-GPU (°C)</option>
+    </select>
+    <div class="ctl-row small"><label for="opacity">Heat layer opacity</label><output id="opacity-out">60 %</output></div>
+    <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.6">
+  </div>
+  <div class="tb-group toggles">
+    <label class="switch sm"><input id="show-heat" type="checkbox" checked><span class="track"></span>Heat layer</label>
+    <label class="switch sm"><input id="show-bld" type="checkbox" checked><span class="track"></span>3D buildings</label>
+    <label class="switch sm"><input id="show-trees" type="checkbox" checked><span class="track"></span>3D trees</label>
+    <label class="switch sm"><input id="show-labels" type="checkbox" checked><span class="track"></span>Place labels</label>
+    <label class="switch sm" id="show-sensors-wrap" hidden><input id="show-sensors" type="checkbox" checked><span class="track"></span>Live sensors</label>
+    <div class="ctl-row small"><label for="bld-colour">Building colour</label></div>
+    <select id="bld-colour">
+      <option value="heat" selected>Heat stress around the building</option>
+      <option value="plain">Natural (wall colours)</option>
+    </select>
+  </div>
+  <div class="views">
+    <button data-view="tilt" class="chip">3D</button>
+    <button data-view="top" class="chip">Top</button>
+    <button data-view="street" class="chip">Street</button>
+    <button data-view="city" class="chip">Islamabad</button>
+  </div>
+</div>
+
+<!-- Bottom: timeline + legend -->
+<div class="glass timeline" aria-label="Time of day">
+  <button id="play" class="play" aria-label="Play the day" title="Play the day">▶</button>
+  <div class="tl-main">
+    <div class="tl-head">
+      <div><span id="tl-time" class="tl-time">15:00</span><span id="tl-wx" class="tl-wx"></span></div>
+      <div class="tl-key" id="tl-key"><i class="k-ta"></i>Air temp. <i class="k-live"></i>Live UTCI <i class="k-sw"></i>SOLWEIG UTCI <i class="k-scn"></i>Your scenario</div>
+    </div>
+    <div class="tl-chart-wrap">
+      <svg id="tl-chart" class="tl-chart" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <input id="hour" type="range" min="0" max="23" step="1" value="15" aria-label="Hour of day">
+    </div>
+  </div>
+  <div id="legend" class="legend"></div>
+</div>
+
+<div id="tooltip" class="tooltip" hidden></div>
+<div id="loading" class="loading"><div class="spinner"></div><p id="loading-text">Loading the F-7 digital twin…</p></div>
+
+<script src="vendor/maplibre-gl-4.7.1.js"></script>
+<script src="vendor/deckgl-9.1.14.min.js"></script>
+<script src="js/utci.js?v=6"></script>
+<script src="js/physics.js?v=6"></script>
+<script src="js/live.js?v=6"></script>
+<script src="data/f7_geo.js?v=6"></script>
+<script src="data/f7_data.js?v=6"></script>
+<script src="js/map-app.js?v=6"></script>
+</body>
+</html>

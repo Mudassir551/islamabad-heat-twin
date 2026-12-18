@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-7 Heat Twin (classic 3D)</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="panel" aria-label="Scenario controls">
+    <header class="panel-head">
+      <div>
+        <h1>F-7 Heat Twin</h1>
+        <p class="sub">Sector F-7, Islamabad · heatwave day 16 June 2024</p>
+      </div>
+      <button id="toggle-panel" class="icon-btn" aria-label="Collapse panel" title="Collapse panel">‹</button>
+    </header>
+
+    <section class="block">
+      <div class="row-between"><label for="hour">Time of day</label><output id="hour-out">15:00</output></div>
+      <input id="hour" type="range" min="0" max="23" step="1" value="15">
+      <div id="weather" class="weather"></div>
+    </section>
+
+    <section class="block">
+      <h2>Physics engine</h2>
+      <div class="seg" role="radiogroup" aria-label="Physics engine">
+        <label><input type="radio" name="engine" value="live" checked><span>Live twin<small>instant what-ifs</small></span></label>
+        <label><input type="radio" name="engine" value="solweig"><span>SOLWEIG-GPU<small>reference run</small></span></label>
+      </div>
+      <p id="engine-note" class="muted small"></p>
+    </section>
+
+    <section class="block" id="scenario-block">
+      <h2>Scenario</h2>
+      <div class="row-between"><label for="dta">Heatwave intensity</label><output id="dta-out">+0.0 °C</output></div>
+      <input id="dta" type="range" min="0" max="5" step="0.5" value="0">
+      <div class="row-between"><label for="drh">Humidity change</label><output id="drh-out">+0 %</output></div>
+      <input id="drh" type="range" min="-15" max="30" step="5" value="0">
+      <div class="row-between"><label for="dwind">Wind change</label><output id="dwind-out">+0.0 m/s</output></div>
+      <input id="dwind" type="range" min="-3" max="5" step="0.5" value="0">
+      <div class="row-between"><label for="alb">Pavement albedo</label><output id="alb-out">0.15</output></div>
+      <input id="alb" type="range" min="0.05" max="0.6" step="0.05" value="0.15">
+      <label class="check"><input id="trees" type="checkbox" checked> Existing trees</label>
+      <button id="reset" class="btn">Reset scenario</button>
+    </section>
+
+    <section class="block">
+      <h2>Result <span id="timing" class="muted"></span></h2>
+      <div class="kpis">
+        <div class="kpi"><span class="kpi-label">Mean UTCI</span><span id="k-utci" class="kpi-val">–</span><span id="k-dutci" class="kpi-delta"></span></div>
+        <div class="kpi"><span class="kpi-label">Mean Tmrt</span><span id="k-tmrt" class="kpi-val">–</span><span id="k-dtmrt" class="kpi-delta"></span></div>
+        <div class="kpi"><span class="kpi-label">Surface temp.</span><span id="k-ts" class="kpi-val">–</span><span id="k-dts" class="kpi-delta"></span></div>
+      </div>
+      <div id="classbar" class="classbar" aria-label="Share of outdoor area by UTCI heat-stress category"></div>
+      <ul id="classlist" class="classlist"></ul>
+      <p class="muted small">Change shown against the unmodified heatwave day at the same hour. Outdoor (non-roof) area only.</p>
+    </section>
+
+    <section class="block">
+      <h2>Map</h2>
+      <label for="colorby" class="sr">Colour by</label>
+      <select id="colorby">
+        <option value="utci">UTCI (°C)</option>
+        <option value="cat">UTCI heat-stress category</option>
+        <option value="tmrt">Mean radiant temperature (°C)</option>
+        <option value="ts">Ground surface temperature (°C)</option>
+        <option value="sun">Sunlit fraction</option>
+        <option value="diff">Live twin − SOLWEIG-GPU (UTCI)</option>
+        <option value="real">Natural colours (no data)</option>
+      </select>
+      <label class="check"><input id="stretch" type="checkbox" checked> Auto-contrast colours</label>
+      <label class="check"><input id="show-trees" type="checkbox" checked> Show trees in 3D</label>
+      <label class="check"><input id="show-bld" type="checkbox" checked> Show buildings</label>
+      <p class="muted small">Drag to rotate · scroll to zoom · right-drag to pan · click the ground to inspect a point.</p>
+    </section>
+
+    <details class="block">
+      <summary>About the model</summary>
+      <p class="small">Physics-based: shadows and sky view factors from a 3D model (buildings, terrain, trees) are precomputed; the radiation budget, ground surface energy balance, mean radiant temperature and UTCI (Bröde et al. 2012) are solved live in your browser for every change.</p>
+      <p class="small"><strong>Two engines.</strong> <em>SOLWEIG-GPU</em> (Kamath et al. 2025; SOLWEIG 2022a, Lindberg et al.) is the community reference model for street-level radiation: anisotropic sky, wall surfaces, 153 sky patches. It was run once for the baseline day and its results are shown as stored maps. The <em>live twin</em> solves a simplified radiation budget on the same 3D geometry in milliseconds, so every slider is a new physics run. The difference map shows where the fast model departs from the reference.</p>
+      <p class="small"><strong>Phase-1 limits:</strong> wind is uniform (no airflow model yet); wall temperature = air + 2 °C by day; night-time ground temperatures use fixed offsets; 3 m resolution; not yet validated with measurements.</p>
+      <p id="verify" class="small"></p>
+      <p class="small muted">Engines: SOLWEIG-GPU (GPL-3.0, run offline) · live twin (this site).<br>Data: GEM-15 (Google, CC BY 4.0) · Google Open Buildings v3 · Meta/WRI 1 m canopy height (CC BY 4.0) · ESA WorldCover 2021 (CC BY 4.0) · ERA5 (Copernicus/ECMWF). 3D: three.js (MIT).</p>
+    </details>
+  </aside>
+
+  <main id="view">
+    <canvas id="canvas" aria-label="3D view of Sector F-7 coloured by heat stress"></canvas>
+    <button id="open-panel" class="icon-btn floating" aria-label="Open panel" title="Open panel">›</button>
+    <div class="hud">
+      <button id="play" class="hud-btn" aria-label="Play daily cycle" title="Play daily cycle">▶</button>
+      <div><div id="hud-time" class="hud-time">15:00</div><div id="hud-ta" class="hud-sub"></div></div>
+    </div>
+    <div class="views" role="group" aria-label="Camera view">
+      <button class="view-btn" data-view="overview">Overview</button>
+      <button class="view-btn" data-view="top">Top</button>
+      <button class="view-btn" data-view="street">Street</button>
+    </div>
+    <div class="compass" aria-hidden="true"><div id="compass-needle" class="needle"><span>N</span></div></div>
+    <div id="map-legend" class="map-legend"></div>
+    <div id="probe" class="probe" hidden>
+      <button id="probe-close" class="probe-close" aria-label="Close">×</button>
+      <div id="probe-body"></div>
+    </div>
+    <div id="loading" class="loading"><div class="spinner"></div><p id="loading-text">Loading F-7 model…</p></div>
+  </main>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="js/utci.js"></script>
+<script src="js/physics.js"></script>
+<script src="data/f7_data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
